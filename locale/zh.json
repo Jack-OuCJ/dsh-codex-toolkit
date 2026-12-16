@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex 工具箱",
+    "description": "用 Codex 生图、转写录音或分析视频中的动作和声音。音视频需本机 FFmpeg，所选片段的画面和声音会发送至 OpenAI。使用「设置 → 模型 → OpenAI Codex」的订阅额度。"
+  }
+}

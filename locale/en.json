@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex toolkit",
+    "description": "Generate images, transcribe recordings or analyze video and sound. Media tools require local FFmpeg and send sampled frames and audio to OpenAI. Uses the subscription under Settings → Models → OpenAI Codex."
+  }
+}

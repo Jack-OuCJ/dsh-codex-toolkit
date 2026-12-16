@@ -1,0 +1,3 @@
+- insert:
+    - id: codex-toolkit
+      name: '@local/dsh-codex-toolkit'
