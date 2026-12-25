@@ -18,8 +18,7 @@ async function client({ form, mount = async () => {}, status, hooks = {} } = {})
   assert.ok(inject.includes('configForms') && inject.includes('remote'))
   let settings, language = 'zh'
   apply({
-    remote: { $mount: mount },
-    get(key) { assert.equal(key, 'remote.codexToolkit'); return { status } },
+    remote: { $mount: mount, codexToolkit: { status } },
     configForms: { get(ns) { assert.equal(ns, 'codex-toolkit'); return form } },
     locale: { register(_name, language, data) { texts.set(language, data) }, bind() { return key => texts.get(language)[key] } },
     effect(run) { run() },

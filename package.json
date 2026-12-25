@@ -6,7 +6,7 @@
   "type": "module",
   "license": "MIT",
   "description": "Codex toolkit for image generation, audio and timestamped video analysis in DeepSeek Harness.",
-  "engines": { "dsh": "0.2.3-alpha.3 || ^0.3.0-rc.1" },
+  "engines": { "dsh": "0.2.3-alpha.3 || ^0.3.0-rc.1 || 0.4.0-alpha.1" },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -17,11 +17,11 @@
   "files": ["index.js", "engine.js", "media-tools.js", "media.js", "responses.js", "status.js", "skills/", "client.js", "locale/", "icon.svg", "cordis.patch.yml", "README.md", "LICENSE"],
   "scripts": { "check": "node --check index.js && node --check engine.js && node --check media-tools.js && node --check media.js && node --check responses.js && node --check status.js && node --check client.js", "test": "node --test" },
   "peerDependencies": {
-    "@deepseek-ai/dsh-credentials": "0.2.3-alpha.3 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-llm": "0.2.3-alpha.3 || ^0.3.0-rc.1",
-    "@deepseek-ai/dsh-tools": "0.2.3-alpha.3 || ^0.3.0-rc.1",
-    "@deepseek-ai/schemastery": "~3.20.0-alpha.2",
-    "@earendil-works/pi-ai": "1.7.0 || 1.9.0 || 1.10.0"
+    "@deepseek-ai/dsh-credentials": "0.2.3-alpha.3 || ^0.3.0-rc.1 || 0.4.0-alpha.1",
+    "@deepseek-ai/dsh-llm": "0.2.3-alpha.3 || ^0.3.0-rc.1 || 0.4.0-alpha.1",
+    "@deepseek-ai/dsh-tools": "0.2.3-alpha.3 || ^0.3.0-rc.1 || 0.4.0-alpha.1",
+    "@deepseek-ai/schemastery": "~3.20.0-alpha.2 || 3.20.2-alpha.3",
+    "@earendil-works/pi-ai": "1.7.0 || 1.9.0 || 1.10.0 || 1.11.0"
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
