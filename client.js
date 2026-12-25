@@ -224,7 +224,7 @@ window.__ModuleLoader__.load({
         async function check() {
           try {
             if (!await ready || !active) throw new Error('RPC mount unavailable')
-            const result = await ctx.get('remote.codexToolkit').status()
+            const result = await ctx.remote.codexToolkit.status()
             if (!result.ok) throw new Error(result.error?.code || 'RPC unavailable')
             if (active) setState(result.value || false)
           } catch (error) {

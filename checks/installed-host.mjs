@@ -1,7 +1,7 @@
 // Offline Host check using the installed schema compiler and pi-ai authorization resolver.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { registerHooks } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -9,6 +9,18 @@ import { pathToFileURL } from 'node:url'
 assert.ok(process.env.DSH_INSTALL_DIR, 'Run from a DSH Desktop shell with DSH_INSTALL_DIR set.')
 const anchor = pathToFileURL(join(process.env.DSH_INSTALL_DIR, 'package.json')).href
 const base = new URL('../', import.meta.url).href
+// Direct imports bypass the profile loader. Catch a rejected bundle before exercising its tools.
+const host = createRequire(anchor)
+const boot = host('@deepseek-ai/dsh-app-boot')
+const manifest = createRequire(import.meta.url)('../package.json')
+if (boot.evaluatePluginCompatibility) assert.equal(boot.evaluatePluginCompatibility(manifest), undefined)
+// Older supported releases predate the standalone native registry.
+const registryPackage = '@deepseek-ai/dsh-tool-registry-native'
+let registryPath
+try { registryPath = host.resolve(registryPackage) } catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error
+}
+const native = registryPath && new (host(registryPath).NativeToolRegistry)()
 // The application normally supplies this resolution for a linked plugin's declared peers.
 const hook = registerHooks({ resolve(specifier, context, next) {
   if (context.parentURL?.startsWith(base) && specifier.startsWith('@')) {
@@ -71,7 +83,11 @@ try {
       return { dispose }
     },
     logger: { error(e) { throw e } },
-    tools: { register(definition) { tools.set(definition.name, definition); return () => tools.delete(definition.name) } },
+    tools: { register(definition) {
+      const unregister = native?.register(definition)
+      tools.set(definition.name, definition)
+      return () => { unregister?.(); tools.delete(definition.name) }
+    } },
     skills: { register(skill) { skills.set(skill.name, skill); return () => skills.delete(skill.name) } },
   }
   const fields = Config({})
@@ -90,6 +106,8 @@ try {
   fields.timeoutMs[write](240000)
   await updated()
   assert.equal(tools.size, 3)
+  if (native) assert.deepEqual(native.getAll().map(tool => tool.name).sort(),
+    ['codex_audio_understanding', 'codex_generate_image', 'codex_video_understanding'])
   assert.equal(skills.size, 2)
   tool = tools.get('codex_generate_image')
 
@@ -142,6 +160,7 @@ try {
   release.resolve(attached)
   await assert.rejects(pending, { name: 'AbortError' })
   assert.equal(tools.size + skills.size, 0)
+  if (native) assert.equal(native.getAll().length, 0)
   apply(ctx, Config({ imageEnabled: false, videoEnabled: false }))
   assert.deepEqual([...tools.keys()], ['codex_audio_understanding'])
   assert.deepEqual([...skills.keys()], ['codex-audio-understanding'])
