@@ -31,7 +31,13 @@ export function registerStatus(ctx, readGrant) {
   const key = 'codexToolkit'
   let checking
   const service = {
+    // The Gateway binds the invocation to the accessing Context, not the plugin's scope.
+    [Symbol.for('cordis.tracker')]: { property: 'ctx' },
+    ctx,
     status() {
+      if (this.ctx.invocation?.peer.principal.kind !== 'owner') {
+        throw new Error('Only the owner can check the Codex login and media environment.')
+      }
       checking ??= environment(readGrant).finally(() => { checking = undefined })
       return checking
     },
