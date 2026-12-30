@@ -89,11 +89,20 @@ function registerTools(ctx, config, authModels) {
   if (config.audioEnabled || config.videoEnabled) registerMedia(ctx, config, authorize, lifetime.signal)
   if (!config.imageEnabled) return
 
+  // Keep attachment-only edits available on hosts without local file services.
+  let files
+  ctx.inject(['fs', 'workingDirectory'], scope => {
+    scope.effect(() => {
+      files = scope
+      return () => { files = undefined }
+    })
+  })
+
   async function generate(args, exec) {
     // DSH's top-level parameter schema is open. A misspelled reference field
     // must not turn an intended edit into a billable text-only request.
     if (Object.keys(args).some(key => !['prompt', 'size', 'quality', 'reference_images'].includes(key))) {
-      throw new ToolArgsError(['Unexpected image option. Use reference_images for selected attachments.'])
+      throw new ToolArgsError(['Unexpected image option. Use reference_images for selected images.'])
     }
     const prompt = args.prompt.trim()
     if (prompt.length === 0 || prompt.length > MAX_PROMPT_LENGTH) {
@@ -104,7 +113,8 @@ function registerTools(ctx, config, authModels) {
     const maxImageBytes = Math.min(policy.maxImageBytes, policy.maxMessageImageBytes)
     const signal = AbortSignal.any([exec.signal, lifetime.signal])
     const images = args.reference_images === undefined ? undefined
-      : await readReferences(args.reference_images, exec.agent.session, attachmentStore, signal)
+      : await readReferences(args.reference_images, exec.agent.session, attachmentStore, signal,
+        exec.host === undefined ? { files, agent: exec.agent } : undefined)
     const auth = await authorize(signal, 'CODEX_IMAGE')
 
     const result = await generateCodexPng({ prompt, images, size: args.size ?? 'auto', quality: args.quality ?? 'auto' }, auth, { signal, maxImageBytes })
@@ -123,13 +133,13 @@ function registerTools(ctx, config, authModels) {
 
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'codex_generate_image',
-    description: 'Generate or edit one image with the DSH Codex subscription. Only on user request. For references or edits, send the user-selected images to OpenAI via reference_images; never substitute descriptions. If unclear or unavailable, ask the user. Do not retry automatically.',
+    description: 'Generate or edit one image with the DSH Codex subscription. Only on user request. Send selected images to OpenAI via reference_images; never substitute descriptions or include source paths or URLs in the prompt. If unclear or unavailable, ask the user. Do not retry automatically.',
     timeoutMs: config.timeoutMs,
     parameters: {
       prompt: { type: 'string', required: true, description: 'Describe the image or edits. Refer to image 1, 2, etc. in reference_images order.' },
       reference_images: {
         type: 'array', items: { type: 'string' },
-        description: '1–5 PNG/JPEG/WebP references in prompt order. Use upload:1, upload:2, etc. for images in the latest user message, or full sha256: attachment IDs for this conversation’s uploads and successful codex_generate_image results. To edit the last image pass its result ID. Omit only for text-to-image. No paths, URLs or Base64.',
+        description: 'Mix 1–5 PNG/JPEG/WebP images in prompt order. In local sessions pass absolute paths, workspace-relative paths or public HTTP/HTTPS image URLs verbatim from the latest user message. Only use explicitly selected images; never search for files. No redirects, login credentials or Base64. Use upload:1, upload:2, etc. for current uploads or full sha256: IDs for this conversation’s uploads and successful codex_generate_image results. To edit the last image pass its result ID. Omit only for text-to-image.',
       },
       size: { type: 'string', enum: IMAGE_SIZES, description: 'Output size; defaults to auto.' },
       quality: { type: 'string', enum: IMAGE_QUALITIES, description: 'Output quality; defaults to auto.' },

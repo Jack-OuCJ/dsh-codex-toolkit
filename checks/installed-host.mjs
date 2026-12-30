@@ -160,7 +160,7 @@ try {
   assert.equal(dispatched.length, 1)
 
   record = fixtureRecord
-  await checkImageReferences(host, ctx.attachments, tool, token, accountId)
+  await checkImageReferences(host, ctx, tool, token, accountId)
   const imageFetch = globalThis.fetch
   const requests = []
   globalThis.fetch = async (url, options) => {
