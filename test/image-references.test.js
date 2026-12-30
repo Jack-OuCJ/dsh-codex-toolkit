@@ -27,6 +27,49 @@ test('only current visible human uploads are readable; never search another conv
   assert.equal(reads, 1)
 })
 
+test('paths must be selected in the latest user text, never from injected text or inside a URL', async () => {
+  const input = text => ({ ...user(ref), content: [{ type: 'text', text }] })
+  const source = 'private.png'
+  let access = 0
+  const local = { files: { workingDirectory: { ensure() { access++; throw new Error() } } } }
+  for (const messages of [
+    [input(source), input('draw a bird')], [input(`https://example.org/a(${source})`)],
+    [input(`参考 assets/风景，${source}`)], [input(`参考 https://example.org/风景，${source}`)],
+    [input(`参考 https://example.org/海、${source}`)], [input(`参考 assets/a：${source}`)],
+    [input(`参考 “春天”${source}`)], [input(`参考 "a.png"、"assets/海 ${source} 副本.png"`)],
+    [input(`参考 "a.png"、"assets/海 ${source} 副本.png".png`)],
+    [{ ...input(source), source: { kind: 'injected' } }], [input('assets/private.png')],
+  ]) {
+    const scope = session(messages, messages.map((_, i) => i))
+    await assert.rejects(readReferences([source], scope, { imageLimits: limits }, signal, local))
+  }
+  assert.equal(access, 0)
+})
+
+test('file cancellation does not expose the host error or continue to another image', async () => {
+  const controller = new AbortController()
+  const scope = session([{ ...user(ref), content: [{ type: 'text', text: 'use private.png' }] }])
+  let reads = 0
+  const files = { workingDirectory: { ensure: () => '/work' }, fs: {
+    resolve: path => path, contains: () => true, stat: () => ({ type: 'file', size: png.length }),
+    readBytes() { reads++; controller.abort(new Error('private.png')); return png },
+  } }
+  await assert.rejects(readReferences(['private.png', 'private.png'], scope, { imageLimits: limits }, controller.signal, { files }),
+    error => error.name === 'AbortError' && !String(error).includes('private.png'))
+  assert.equal(reads, 1)
+})
+
+test('accept quoted, @-prefixed and list selections without treating a quoted space as a separator', async () => {
+  const scope = session([{ ...user(ref), content: [{ type: 'text', text: '参考“a b.png”、@c.png 和 ["d.png", "e.png"]' }] }])
+  const files = { workingDirectory: { ensure: () => '/work' }, fs: {
+    resolve: path => path, contains: () => true, stat: () => ({ type: 'file', size: png.length }), readBytes: () => png,
+  } }
+  const store = { imageLimits: limits, validateImage: () => {} }
+  const read = sources => readReferences(sources, scope, store, signal, { files })
+  assert.equal((await read(['a b.png', 'c.png', 'd.png', 'e.png'])).length, 4)
+  await assert.rejects(read(['b.png']))
+})
+
 test('reject missing, ambiguous, mismatched and inherited generation sources before reading', async () => {
   const call = { type: 'tool/call', seq: 0, data: { name: 'codex_generate_image', turn: 1, step: 2, callId: 'a' } }
   const reply = { ...user(ref), type: 'tool/result', seq: 1, data: { turn: 1, step: 2 }, role: 'tool',
