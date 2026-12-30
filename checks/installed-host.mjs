@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { client } from './client-fixture.mjs'
+import { checkImageReferences } from './image-references.mjs'
 
 assert.ok(process.env.DSH_INSTALL_DIR, 'Run from a DSH Desktop shell with DSH_INSTALL_DIR set.')
 const anchor = pathToFileURL(join(process.env.DSH_INSTALL_DIR, 'package.json')).href
@@ -159,6 +160,7 @@ try {
   assert.equal(dispatched.length, 1)
 
   record = fixtureRecord
+  await checkImageReferences(host, ctx.attachments, tool, token, accountId)
   const imageFetch = globalThis.fetch
   const requests = []
   globalThis.fetch = async (url, options) => {

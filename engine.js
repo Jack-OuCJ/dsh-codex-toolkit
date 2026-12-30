@@ -2,6 +2,7 @@
 export const PROVIDER = 'openai-codex'
 export const IMAGE_MODEL = 'gpt-image-2'
 export const IMAGE_URL = 'https://chatgpt.com/backend-api/codex/images/generations'
+const EDIT_URL = 'https://chatgpt.com/backend-api/codex/images/edits'
 export const IMAGE_SIZES = ['auto', '1024x1024', '1536x1024', '1024x1536']
 export const IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high']
 export const MAX_PROMPT_LENGTH = 32_000
@@ -60,11 +61,12 @@ export function oauthRequestAuth(resolution) {
 
 const failure = (code, message) => ({ ok: false, code, message })
 
-function statusFailure(status) {
+function statusFailure(status, editing) {
   if (status === 401) return failure('CODEX_IMAGE_AUTH_FAILED', 'Codex rejected the existing login. Check Settings → Models → OpenAI Codex.')
   if (status === 403) return failure('CODEX_IMAGE_ACCESS_DENIED', 'Codex refused image access. Check whether image generation is available for this account and workspace.')
   if (status === 429) return failure('CODEX_IMAGE_LIMIT', 'Codex reached an image or usage limit. Check your Codex usage before trying again.')
   if (status >= 500) return failure('CODEX_IMAGE_OUTCOME_UNKNOWN', `Codex image service returned HTTP ${status}. Generation may have started; no retry was sent.`)
+  if (editing) return failure('CODEX_IMAGE_EDIT_REJECTED', `Codex rejected image editing (HTTP ${status}). Check editing support and inputs. No retry or text-only request was sent.`)
   return failure('CODEX_IMAGE_REJECTED', `Codex rejected the image request (HTTP ${status}). Check the prompt and options; no retry was sent.`)
 }
 
@@ -112,7 +114,8 @@ function pngFromResponse(body, maxImageBytes) {
 export async function generateCodexPng(chosen, auth, { signal, maxImageBytes, send = fetch }) {
   signal.throwIfAborted()
   try {
-    const response = await send(IMAGE_URL, {
+    const editing = chosen.images !== undefined
+    const response = await send(editing ? EDIT_URL : IMAGE_URL, {
       method: 'POST', redirect: 'error', signal,
       headers: {
         Authorization: `Bearer ${auth.token}`,
@@ -121,12 +124,12 @@ export async function generateCodexPng(chosen, auth, { signal, maxImageBytes, se
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify({ model: IMAGE_MODEL, prompt: chosen.prompt, background: 'auto', size: chosen.size, quality: chosen.quality }),
+      body: JSON.stringify({ model: IMAGE_MODEL, prompt: chosen.prompt, background: 'auto', size: chosen.size, quality: chosen.quality, images: chosen.images }),
     })
     if (!response.ok) {
       // Provider errors can echo input or secrets; retain only the HTTP status.
       if (response.body !== null) await response.body.cancel().catch(() => undefined)
-      return statusFailure(response.status)
+      return statusFailure(response.status, editing)
     }
     const bodyLimit = Math.min(MAX_RESPONSE_BYTES, 4 * Math.ceil(maxImageBytes / 3) + 32 * 1024)
     const body = await readBody(response, bodyLimit)

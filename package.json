@@ -14,8 +14,8 @@
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "engine.js", "media-tools.js", "media.js", "responses.js", "status.js", "skills/", "client.js", "locale/", "icon.svg", "cordis.patch.yml", "README.md", "LICENSE"],
-  "scripts": { "check": "node --check index.js && node --check engine.js && node --check media-tools.js && node --check media.js && node --check responses.js && node --check status.js && node --check client.js", "test": "node --test" },
+  "files": ["index.js", "engine.js", "image-references.js", "media-tools.js", "media.js", "responses.js", "status.js", "skills/", "client.js", "locale/", "icon.svg", "cordis.patch.yml", "README.md", "LICENSE"],
+  "scripts": { "check": "node --check index.js && node --check engine.js && node --check image-references.js && node --check media-tools.js && node --check media.js && node --check responses.js && node --check status.js && node --check client.js", "test": "node --test" },
   "peerDependencies": {
     "@deepseek-ai/dsh-credentials": "0.2.3-alpha.3 || ^0.3.0-rc.1 || 0.4.0-alpha.1 || 0.4.0-rc.1",
     "@deepseek-ai/dsh-llm": "0.2.3-alpha.3 || ^0.3.0-rc.1 || 0.4.0-alpha.1 || 0.4.0-rc.1",
