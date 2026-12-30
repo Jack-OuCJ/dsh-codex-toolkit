@@ -4,6 +4,7 @@ import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepsee
 import { createModels } from '@earendil-works/pi-ai/models'
 import { openaiCodexProvider } from '@earendil-works/pi-ai/providers/openai-codex'
 import z from '@deepseek-ai/schemastery'
+import { readReferences } from './image-references.js'
 import { registerMedia } from './media-tools.js'
 import { registerStatus } from './status.js'
 import {
@@ -88,7 +89,12 @@ function registerTools(ctx, config, authModels) {
   if (config.audioEnabled || config.videoEnabled) registerMedia(ctx, config, authorize, lifetime.signal)
   if (!config.imageEnabled) return
 
-  async function generate(args, callerSignal) {
+  async function generate(args, exec) {
+    // DSH's top-level parameter schema is open. A misspelled reference field
+    // must not turn an intended edit into a billable text-only request.
+    if (Object.keys(args).some(key => !['prompt', 'size', 'quality', 'reference_images'].includes(key))) {
+      throw new ToolArgsError(['Unexpected image option. Use reference_images for selected attachments.'])
+    }
     const prompt = args.prompt.trim()
     if (prompt.length === 0 || prompt.length > MAX_PROMPT_LENGTH) {
       throw new ToolArgsError([`prompt must contain 1–${MAX_PROMPT_LENGTH} characters`])
@@ -96,10 +102,12 @@ function registerTools(ctx, config, authModels) {
     const policy = attachmentStore.imageLimits
     if (!policy.mediaTypes.includes('image/png')) throw new HarnessError('This DSH profile does not accept PNG attachments.', 'CODEX_IMAGE_ATTACHMENT_UNAVAILABLE')
     const maxImageBytes = Math.min(policy.maxImageBytes, policy.maxMessageImageBytes)
-    const signal = AbortSignal.any([callerSignal, lifetime.signal])
+    const signal = AbortSignal.any([exec.signal, lifetime.signal])
+    const images = args.reference_images === undefined ? undefined
+      : await readReferences(args.reference_images, exec.agent.session, attachmentStore, signal)
     const auth = await authorize(signal, 'CODEX_IMAGE')
 
-    const result = await generateCodexPng({ prompt, size: args.size ?? 'auto', quality: args.quality ?? 'auto' }, auth, { signal, maxImageBytes })
+    const result = await generateCodexPng({ prompt, images, size: args.size ?? 'auto', quality: args.quality ?? 'auto' }, auth, { signal, maxImageBytes })
     if (!result.ok) throw new HarnessError(result.message, result.code)
     signal.throwIfAborted()
     let ref
@@ -115,10 +123,14 @@ function registerTools(ctx, config, authModels) {
 
   ctx.effect(() => ctx.tools.register(defineTool({
     name: 'codex_generate_image',
-    description: 'Generate one image and preview it in the conversation. Use only when the user asks for a new image; it uses the Codex subscription authorized in DSH.',
+    description: 'Generate or edit one image with the DSH Codex subscription. Only on user request. For references or edits, send the user-selected images to OpenAI via reference_images; never substitute descriptions. If unclear or unavailable, ask the user. Do not retry automatically.',
     timeoutMs: config.timeoutMs,
     parameters: {
-      prompt: { type: 'string', required: true, description: 'Describe the new image.' },
+      prompt: { type: 'string', required: true, description: 'Describe the image or edits. Refer to image 1, 2, etc. in reference_images order.' },
+      reference_images: {
+        type: 'array', items: { type: 'string' },
+        description: '1–5 PNG/JPEG/WebP references in prompt order. Use upload:1, upload:2, etc. for images in the latest user message, or full sha256: attachment IDs for this conversation’s uploads and successful codex_generate_image results. To edit the last image pass its result ID. Omit only for text-to-image. No paths, URLs or Base64.',
+      },
       size: { type: 'string', enum: IMAGE_SIZES, description: 'Output size; defaults to auto.' },
       quality: { type: 'string', enum: IMAGE_QUALITIES, description: 'Output quality; defaults to auto.' },
     },
@@ -126,14 +138,14 @@ function registerTools(ctx, config, authModels) {
       schema: attachmentSchema,
       render(_args, attachment) {
         return [
-          { type: 'text', text: `Generated one image with Codex (${IMAGE_MODEL}).` },
+          { type: 'text', text: `Generated one image with Codex (${IMAGE_MODEL}). Attachment ID for edits: ${attachment.attachmentId}` },
           { type: 'image', attachment },
         ]
       },
     },
     async execute(args, exec) {
       if (exec.agent === undefined) throw new ToolContextUnavailableError('Generating an image requires a DSH conversation.')
-      return generate(args, exec.signal)
+      return generate(args, exec)
     },
   })))
 }

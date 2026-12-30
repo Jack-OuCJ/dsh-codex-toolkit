@@ -69,6 +69,26 @@ test('generates one PNG through the fixed origin without following redirects', a
   assert.deepEqual(JSON.parse(request.body), { model: 'gpt-image-2', background: 'auto', ...chosen })
 })
 
+test('the subscription edit request preserves options and never retries as text on rejection', async () => {
+  const signal = new AbortController().signal
+  const images = [{ image_url: `data:image/png;base64,${png.toString('base64')}` }]
+  const calls = []
+  const result = await generateCodexPng({ ...chosen, images }, auth, {
+    signal, maxImageBytes: 1024, send: async (url, request) => {
+      calls.push({ url, request })
+      return new Response(token, { status: 415 })
+    },
+  })
+  assert.equal(result.code, 'CODEX_IMAGE_EDIT_REJECTED')
+  assert.ok(!result.message.includes(token))
+  assert.equal(calls.length, 1)
+  const [{ url, request }] = calls
+  assert.equal(url, 'https://chatgpt.com/backend-api/codex/images/edits')
+  assert.equal(request.method, 'POST')
+  assert.equal(request.signal, signal)
+  assert.deepEqual(JSON.parse(request.body), { model: 'gpt-image-2', background: 'auto', ...chosen, images })
+})
+
 test('rejects malformed, oversized, rate-limited and ambiguous results without retry or leaked data', async () => {
   const signal = new AbortController().signal
   for (const [makeResponse, code] of [

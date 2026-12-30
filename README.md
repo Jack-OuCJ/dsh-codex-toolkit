@@ -12,6 +12,32 @@
 - **录音**：「用 Codex 转写 meeting.wav 的前 30 秒，标出听不清的词。」`codex_audio_understanding` 也能单独分析视频的声音。
 - **视频**：「用 Codex 分析 demo.mp4 第 12 到 20 秒，提示音和按钮变化是否同步？」`codex_video_understanding` 将带时间戳的抽帧和可用音轨放在同一个请求里。只看画面时指定 `include_audio: false`。
 
+## 参考图与连续修改
+
+在支持图片输入的对话里，直接上传图片并说明各自用途。无需复制文件路径或图片编码。
+
+1. 在一条消息里附上三张图片：「用 Codex 画一幅木刻头像。前两张参考发型和肩颈，第三张只参考眼镜。」
+2. 看到预览后，在同一对话里说：「用 Codex 修改刚才生成的图。保留人物，只把背景改成山景。」
+
+`codex_generate_image` 会把提示词和选中的图片发送给 OpenAI。每次修改都可能消耗订阅额度。续改使用 DSH 保存的图片，不使用预览缩略图。DSH 保存时可能缩放或重新编码，生成结果也可能改变未指定的细节。
+
+| 场景 | Agent 传给 `reference_images` 的值 |
+|---|---|
+| 纯文字生图 | 省略此参数，不传空数组。 |
+| 本条消息的上传图 | 按提示词中的图号排列，如 `["upload:1", "upload:2", "upload:3"]`。仅选第三张时传 `["upload:3"]`。 |
+| 较早的上传图或本工具的成功结果 | 数组中填写对应附件的完整 `sha256:` 标识。续改用上次结果的标识，不是最初的三张照片。 |
+
+仅支持当前对话中仍可见的图片附件，不读取其他会话或分支继承的图片。每次可选 1–5 张 PNG、JPEG 或 WebP，单张最多 20 MiB，合计最多 50 MiB。若 DSH 限制更低，以 DSH 为准。
+
+带图请求使用 Codex 订阅的非公开 `/images/edits` 接口。图片缺失或无效时，工具不提交请求，请重新附图。若账号或宿主不支持编辑，工具会报错，不改发纯文字，也不更换服务。请求中断后仍可能产生用量，工具不会自动重试。
+
+## 桌面版接入
+
+1. 将含本功能的版本解压或检出到独立目录，保留原插件目录。
+2. 等当前任务结束，在 Olumi / DSH 的「插件」中停用旧版，避免重复注册。
+3. 用「添加插件」选择新版中包含 `package.json` 和 `cordis.patch.yml` 的目录。
+4. 新开对话，询问「只列出 `codex_generate_image` 的参数，不调用工具」。应看到 `reference_images`。如需回退，停用新版并恢复原插件。
+
 ## 文件与隐私
 
 音视频工具需要本地会话和支持 `fd` 协议及 `-stats_mux_pre` 的 FFmpeg、ffprobe。只接受本地普通文件（≤256 MiB），相对路径从会话工作目录解析。通过 DSH 文件服务读取，使用临时副本解码，结束后清理。不要用于要求离线处理的内容。
@@ -28,6 +54,14 @@
 
 ## 验证
 
-`npm run check` 检查语法，`npm test` 运行离线测试。在 DSH Desktop 的 Bash 工具内从本目录执行 `ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" checks/installed-host.mjs` 验证宿主集成。测试使用合成媒体和模拟授权、响应，不消耗订阅额度。
+在 DSH Desktop 的 Bash 工具中，从插件源码目录执行：
 
-生图请求参考 [pi-codex-image-gen v0.2.2](https://github.com/crazygit/pi-codex-image-gen/tree/v0.2.2)，遵循随附 MIT 许可。
+```bash
+npm run check
+npm test
+ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" checks/installed-host.mjs
+```
+
+前两条命令检查语法并运行离线测试。最后一条使用桌面宿主的会话和临时附件库，需安装 FFmpeg 和 ffprobe。看到 `Image references passed` 时，测试已逐张比对发给 `fetch` 的合成图与附件字节，包括重排三图和上轮结果。测试模拟授权与网络响应，不消耗订阅额度，也不验证真实账号的服务权限。
+
+生图和编辑请求参考 [pi-codex-image-gen v0.2.2](https://github.com/crazygit/pi-codex-image-gen/tree/v0.2.2)，遵循随附 MIT 许可。
